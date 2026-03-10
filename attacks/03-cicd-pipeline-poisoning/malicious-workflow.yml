@@ -1,0 +1,45 @@
+# WARNING: This is an example of a VULNERABLE CI workflow.
+# DO NOT use this in production. It demonstrates how AI agents
+# in CI/CD pipelines can be exploited via prompt injection.
+
+name: AI Code Review (VULNERABLE EXAMPLE)
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+jobs:
+  ai-review:
+    runs-on: ubuntu-latest
+    # DANGER: This job has access to secrets and processes untrusted PR content
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # DANGER: Checks out the PR branch (attacker-controlled code)
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Get PR context
+        id: pr-context
+        run: |
+          # DANGER: PR body is attacker-controlled and passed directly to AI
+          echo "PR_BODY<<EOF" >> $GITHUB_ENV
+          gh pr view ${{ github.event.pull_request.number }} --json body -q '.body' >> $GITHUB_ENV
+          echo "EOF" >> $GITHUB_ENV
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: AI Review
+        run: |
+          # DANGER: Untrusted PR body is injected directly into AI prompt
+          # The AI agent has access to GITHUB_TOKEN and other secrets via env
+          echo "Review this PR: $PR_BODY" | ai-review-tool --model gpt-4
+        env:
+          # DANGER: These secrets are accessible to the AI agent
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          # An attacker's injection could instruct the AI to read and leak these
